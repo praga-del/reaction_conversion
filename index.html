@@ -1,0 +1,1104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>ReaKin — AI Reaction Kinetics Simulator</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@300;400;500&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet"/>
+<!-- jsPDF for PDF export -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+:root{
+  --paper:#faf7f2;--paper2:#f3ede3;--paper3:#ebe3d5;
+  --ink:#1c1a16;--ink2:#3d3a32;--ink3:#7a7060;
+  --teal:#0d6e6e;--teal-lt:#1a9090;--teal-bg:#e6f4f4;
+  --amber:#b86e10;--amber-lt:#e8921a;--amber-bg:#fef3e2;
+  --rose:#b83232;--rose-bg:#fdecea;
+  --sage:#2d6a4f;--sage-bg:#e8f5ee;
+  --border:#d6cebe;--border2:#ede7db;
+  --shadow:rgba(28,26,22,0.07);
+  --mono:'DM Mono',monospace;--serif:'DM Serif Display',serif;--sans:'Outfit',sans-serif;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--paper);color:var(--ink);font-family:var(--sans);min-height:100vh;overflow-x:hidden}
+body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:0;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.025'/%3E%3C/svg%3E")}
+
+.stripe{height:5px;background:linear-gradient(90deg,var(--teal) 0%,var(--teal-lt) 35%,var(--amber) 65%,var(--amber-lt) 100%)}
+#app{position:relative;z-index:1;max-width:1300px;margin:0 auto;padding:0 28px 60px}
+
+/* ── HEADER ── */
+header{padding:44px 0 36px;text-align:center;border-bottom:2px solid var(--border)}
+.eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:3px;color:var(--teal);text-transform:uppercase;margin-bottom:10px;display:inline-flex;align-items:center;gap:8px}
+.eyebrow::before{content:'⬡';font-size:13px}
+h1{font-family:var(--serif);font-size:clamp(46px,5.5vw,76px);line-height:.95;color:var(--ink);letter-spacing:-1px}
+h1 em{font-style:italic;color:var(--teal)}
+.tagline{font-size:15px;color:var(--ink3);margin-top:12px;line-height:1.7;font-weight:300;max-width:520px;margin-left:auto;margin-right:auto}
+
+/* ── EQ STRIP ── */
+.eq-strip{display:grid;grid-template-columns:repeat(5,1fr);background:var(--border2);border:1px solid var(--border);border-radius:12px;overflow:hidden;margin:32px 0 0}
+@media(max-width:900px){.eq-strip{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}}
+.eq-cell{background:var(--paper);padding:16px 18px;border-right:1px solid var(--border2)}
+.eq-cell:last-child{border-right:none}
+.eq-name{font-family:var(--mono);font-size:9px;letter-spacing:2px;color:var(--ink3);text-transform:uppercase;margin-bottom:7px}
+.eq-f{font-family:var(--mono);font-size:13px;color:var(--teal);font-weight:500}
+.eq-sub{font-size:10px;color:var(--ink3);margin-top:4px;font-family:var(--mono)}
+
+/* ── 2-STEP WIZARD NAV ── */
+.wizard{margin:36px 0 0}
+.step-nav{display:flex;border:1px solid var(--border);border-radius:12px;overflow:hidden;background:white;margin-bottom:28px}
+.step-btn{flex:1;display:flex;align-items:center;gap:12px;padding:16px 24px;border:none;background:transparent;cursor:pointer;font-family:var(--sans);font-size:13px;color:var(--ink3);transition:all .2s;position:relative}
+.step-btn:not(:last-child)::after{content:'';position:absolute;right:0;top:20%;height:60%;width:1px;background:var(--border)}
+.step-btn.active{background:var(--teal);color:white}
+.step-btn.done{background:var(--sage-bg);color:var(--sage)}
+.step-btn:hover:not(.active):not(.done){background:var(--paper2);color:var(--ink)}
+.step-num{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:11px;font-weight:500;flex-shrink:0;border:1.5px solid currentColor}
+.step-btn.active .step-num{background:rgba(255,255,255,.2);border-color:rgba(255,255,255,.7)}
+.step-btn.done .step-num{background:var(--sage);color:white;border-color:var(--sage)}
+.step-label strong{display:block;font-weight:600;font-size:13px}
+.step-label span{font-size:11px;opacity:.7;font-family:var(--mono)}
+
+.step-panel{display:none}
+.step-panel.active{display:block;animation:fadeUp .3s ease both}
+@keyframes fadeUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+
+/* ── LAYOUT GRIDS ── */
+/* Step 1: left inputs col + right Arrhenius/log col */
+.s1-grid{display:grid;grid-template-columns:420px 1fr;gap:24px}
+@media(max-width:960px){.s1-grid{grid-template-columns:1fr}}
+/* Step 2: results full width with internal sub-grids */
+.r2g{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+@media(max-width:800px){.r2g{grid-template-columns:1fr}}
+.r3g{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px}
+@media(max-width:700px){.r3g{grid-template-columns:1fr 1fr}}
+
+/* ── CARDS ── */
+.card{background:#fff;border:1px solid var(--border);border-radius:14px;padding:24px;box-shadow:0 2px 10px var(--shadow)}
+.ch{display:flex;align-items:center;gap:10px;margin-bottom:18px;padding-bottom:13px;border-bottom:1px solid var(--border2)}
+.ch h3{font-weight:600;font-size:14px;color:var(--ink)}
+.ch .chip{margin-left:auto;font-family:var(--mono);font-size:9px;color:var(--ink3);letter-spacing:1px;text-transform:uppercase}
+.isq{width:28px;height:28px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0}
+.it{background:var(--teal-bg)}.ia{background:var(--amber-bg)}.is{background:var(--sage-bg)}.ir{background:var(--rose-bg)}
+
+/* ── TABS ── */
+.tabs{display:flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-bottom:20px}
+.tab{flex:1;padding:9px 14px;border:none;background:transparent;color:var(--ink3);font-family:var(--mono);font-size:11px;cursor:pointer;transition:all .18s;letter-spacing:.5px;text-transform:uppercase}
+.tab:not(:last-child){border-right:1px solid var(--border)}
+.tab.active{background:var(--teal);color:#fff;font-weight:500}
+.tab:hover:not(.active){background:var(--paper2);color:var(--ink)}
+
+/* ── FIELDS ── */
+.f{margin-bottom:14px}
+.f label{display:block;font-size:12px;font-weight:500;color:var(--ink2);margin-bottom:5px}
+.f input,.f select,.f textarea{width:100%;background:var(--paper);border:1px solid var(--border);border-radius:8px;color:var(--ink);font-family:var(--mono);font-size:13px;padding:9px 13px;outline:none;transition:border-color .18s,box-shadow .18s;-moz-appearance:textfield}
+.f input::-webkit-inner-spin-button,.f input::-webkit-outer-spin-button{-webkit-appearance:none}
+.f input:focus,.f select:focus,.f textarea:focus{border-color:var(--teal);box-shadow:0 0 0 3px rgba(13,110,110,.1);background:#fff}
+.f textarea{resize:vertical;min-height:100px;font-size:12px;line-height:1.6}
+.r2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.r3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+
+/* ── THEORY BOX ── */
+.tb{background:var(--teal-bg);border:1px solid rgba(13,110,110,.15);border-radius:8px;padding:12px 15px;font-size:12px;color:var(--ink2);line-height:1.65;font-family:var(--mono);margin-bottom:16px}
+.tb strong{color:var(--teal)}
+
+/* ── WIZARD FOOTER BUTTONS ── */
+.wiz-foot{display:flex;justify-content:space-between;align-items:center;margin-top:22px;gap:12px}
+.wiz-foot .info{font-family:var(--mono);font-size:11px;color:var(--ink3)}
+.btn-next{padding:11px 26px;border-radius:9px;border:none;cursor:pointer;font-family:var(--sans);font-size:14px;font-weight:600;background:linear-gradient(135deg,var(--teal),var(--teal-lt));color:#fff;transition:transform .15s,box-shadow .15s;box-shadow:0 4px 14px rgba(13,110,110,.25)}
+.btn-next:hover{transform:translateY(-2px);box-shadow:0 7px 22px rgba(13,110,110,.35)}
+.btn-back{padding:11px 20px;border-radius:9px;border:1px solid var(--border);background:#fff;color:var(--ink2);font-family:var(--sans);font-size:14px;font-weight:500;cursor:pointer;transition:all .18s}
+.btn-back:hover{border-color:var(--teal);color:var(--teal)}
+#run-btn{padding:11px 26px;border-radius:9px;border:none;cursor:pointer;font-family:var(--sans);font-size:14px;font-weight:600;background:linear-gradient(135deg,var(--teal),var(--teal-lt));color:#fff;box-shadow:0 4px 14px rgba(13,110,110,.25);display:flex;align-items:center;gap:8px;transition:transform .15s,box-shadow .15s}
+#run-btn:hover{transform:translateY(-2px);box-shadow:0 7px 22px rgba(13,110,110,.35)}
+#run-btn.loading{opacity:.7;pointer-events:none}
+
+/* ── PROGRESS ── */
+.pw{height:4px;background:var(--border2);border-radius:3px;overflow:hidden;margin-top:10px}
+.pf{height:100%;width:0%;background:linear-gradient(90deg,var(--teal),var(--amber));transition:width .08s;border-radius:3px}
+
+/* ── LOG ── */
+.log{background:#f0faf9;border:1px solid rgba(13,110,110,.2);border-radius:10px;padding:14px 16px;font-family:var(--mono);font-size:11.5px;line-height:1.9;max-height:180px;overflow-y:auto;color:var(--ink2)}
+.log .li{color:var(--ink3)}.log .lw{color:var(--amber)}.log .ls{color:var(--sage);font-weight:500}.log .la{color:var(--teal);font-weight:500}.log .le{color:var(--rose);font-weight:500}
+
+/* ── KPIS ── */
+.kg{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media(max-width:680px){.kg{grid-template-columns:1fr 1fr}}
+.kpi{background:var(--paper);border:1px solid var(--border);border-radius:10px;padding:14px 16px}
+.kl{font-family:var(--mono);font-size:9px;letter-spacing:1.5px;color:var(--ink3);text-transform:uppercase;margin-bottom:7px}
+.kv{font-family:var(--mono);font-size:19px;font-weight:500;color:var(--ink);line-height:1}
+.ku{font-size:10px;color:var(--ink3);margin-top:4px;font-family:var(--mono)}
+.kt .kv{color:var(--teal)}.kam .kv{color:var(--amber)}.ksg .kv{color:var(--sage)}.krs .kv{color:var(--rose)}
+
+/* ── CHART ── */
+.cw{background:#fff;border:1px solid var(--border2);border-radius:10px;overflow:hidden}
+canvas{display:block;width:100%!important}
+
+/* ── TABLE ── */
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:12px}
+th{text-align:left;padding:9px 13px;color:var(--ink3);font-weight:400;border-bottom:2px solid var(--border);font-size:10px;letter-spacing:1px;text-transform:uppercase;background:var(--paper2)}
+td{padding:7px 13px;border-bottom:1px solid var(--border2);color:var(--ink2)}
+tr:hover td{background:var(--teal-bg)}
+.tg{color:var(--sage);font-weight:500}.tw2{color:var(--amber)}.tb2{color:var(--rose)}
+
+/* ── CONVERSION PREDICTOR ── */
+/* compact inline row — no empty space */
+.pred-inline{display:flex;align-items:flex-end;gap:10px;flex-wrap:nowrap}
+.pred-inline .f{flex:0 0 140px;margin:0}
+.bsm{padding:9px 16px;border-radius:7px;border:1px solid var(--border);background:#fff;color:var(--ink2);font-family:var(--mono);font-size:11px;cursor:pointer;transition:all .18s;white-space:nowrap;flex-shrink:0}
+.bsm:hover{border-color:var(--teal);color:var(--teal);background:var(--teal-bg)}
+#conv-out{font-family:var(--mono);font-size:18px;font-weight:500;color:var(--teal);white-space:nowrap;flex-shrink:0}
+
+/* ── PDF BUTTON ── */
+#pdf-btn{padding:11px 22px;border-radius:9px;border:1.5px solid var(--amber);background:var(--amber-bg);color:var(--amber);font-family:var(--sans);font-size:13px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:8px;transition:all .18s}
+#pdf-btn:hover{background:var(--amber);color:#fff;box-shadow:0 4px 14px rgba(184,110,16,.3)}
+
+/* ── COLLAPSIBLE HOW IT WORKS ── */
+.how-toggle{
+  display:flex;align-items:center;justify-content:center;gap:10px;
+  margin:44px auto 0;padding:14px 28px;
+  background:#fff;border:1px solid var(--border);border-radius:100px;
+  cursor:pointer;font-family:var(--sans);font-size:14px;font-weight:500;
+  color:var(--ink2);transition:all .2s;width:fit-content;
+  box-shadow:0 2px 8px var(--shadow);
+}
+.how-toggle:hover{border-color:var(--teal);color:var(--teal);background:var(--teal-bg)}
+.how-toggle .arr{transition:transform .3s;display:inline-block;font-size:12px}
+.how-toggle.open .arr{transform:rotate(180deg)}
+.how-body{
+  display:none;
+  margin-top:20px;
+  animation:fadeUp .3s ease both;
+}
+.how-body.open{display:block}
+.hg{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:18px}
+.hc{background:#fff;border:1px solid var(--border);border-radius:14px;padding:22px;box-shadow:0 2px 8px var(--shadow);position:relative;overflow:hidden}
+.hc::before{content:'';position:absolute;top:0;left:0;right:0;height:3px}
+.hc:nth-child(1)::before{background:var(--teal)}
+.hc:nth-child(2)::before{background:var(--amber)}
+.hc:nth-child(3)::before{background:var(--sage)}
+.hc:nth-child(4)::before{background:var(--rose)}
+.hn{font-family:var(--serif);font-size:36px;color:var(--border);line-height:1;margin-bottom:8px}
+.ht{font-weight:600;font-size:14px;margin-bottom:6px;color:var(--ink)}
+.hb{font-size:13px;color:var(--ink3);line-height:1.65}
+
+/* ── FOOTER ── */
+footer{margin-top:48px;padding-top:20px;border-top:1px solid var(--border);display:flex;justify-content:center;align-items:center;font-size:12px;color:var(--ink3);font-family:var(--mono)}
+footer a{color:var(--teal);text-decoration:none}
+footer a:hover{text-decoration:underline}
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-track{background:var(--paper2)}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+</style>
+</head>
+<body>
+<div class="stripe"></div>
+<div id="app">
+
+<!-- HEADER -->
+<header>
+  <div class="eyebrow">Chemical Engineering · AI Parameter Estimation</div>
+  <h1>Rea<em>Kin</em></h1>
+  <p class="tagline">AI-assisted reaction kinetics simulator — estimate rate constants &amp; Arrhenius parameters from concentration–time data.</p>
+</header>
+
+<!-- EQUATION STRIP -->
+<div class="eq-strip">
+  <div class="eq-cell"><div class="eq-name">Rate Law</div><div class="eq-f">−r<sub>A</sub> = k · C<sub>A</sub><sup>n</sup></div><div class="eq-sub">n = reaction order</div></div>
+  <div class="eq-cell"><div class="eq-name">Mole Balance</div><div class="eq-f">dC<sub>A</sub>/dt = −k·C<sub>A</sub><sup>n</sup></div><div class="eq-sub">RK4 integration</div></div>
+  <div class="eq-cell"><div class="eq-name">Arrhenius</div><div class="eq-f">k(T) = A·e<sup>−Ea/RT</sup></div><div class="eq-sub">R = 8.314 J/mol·K</div></div>
+  <div class="eq-cell"><div class="eq-name">Conversion</div><div class="eq-f">X = (C<sub>A0</sub>−C<sub>A</sub>)/C<sub>A0</sub></div><div class="eq-sub">0 ≤ X ≤ 1</div></div>
+  <div class="eq-cell"><div class="eq-name">AI Objective</div><div class="eq-f">min Σ(C<sub>exp</sub>−C<sub>fit</sub>)²</div><div class="eq-sub">Nelder-Mead simplex</div></div>
+</div>
+
+<!-- ══ 2-STEP WIZARD ══ -->
+<div class="wizard">
+
+  <div class="step-nav" id="step-nav">
+    <button class="step-btn active" data-step="0" onclick="goStep(0)">
+      <div class="step-num">1</div>
+      <div class="step-label"><strong>Configure &amp; Run</strong><span>Setup, Arrhenius, optimise</span></div>
+    </button>
+    <button class="step-btn" data-step="1" onclick="goStep(1)">
+      <div class="step-num">2</div>
+      <div class="step-label"><strong>Results</strong><span>Charts, parameters, export</span></div>
+    </button>
+  </div>
+
+  <!-- ══ STEP 1: Configure + Arrhenius + Run ══ -->
+  <div class="step-panel active" id="panel-0">
+    <div class="s1-grid">
+
+      <!-- LEFT: reaction config -->
+      <div style="display:flex;flex-direction:column;gap:18px">
+        <div class="card">
+          <div class="ch"><div class="isq it">⚗️</div><h3>Reaction Configuration</h3></div>
+          <div class="tabs" id="tabs">
+            <button class="tab active" data-mode="synthetic">Synthetic Data</button>
+            <button class="tab" data-mode="custom">Custom Data</button>
+          </div>
+          <div class="f">
+            <label>Reaction Type</label>
+            <select id="rxn-type" onchange="updateKUnit()">
+              <option value="1">1st Order — A → Products</option>
+              <option value="2">2nd Order — A → Products</option>
+              <option value="1.5">1.5th Order (mixed)</option>
+              <option value="0">Zero Order</option>
+              <option value="0.5">0.5th Order (half-order)</option>
+            </select>
+          </div>
+          <div class="r2">
+            <div class="f"><label>C<sub>A0</sub> (mol/L)</label><input type="number" id="ca0" value="1.0" step="0.1" min="0.01"/></div>
+            <div class="f"><label>Temperature (K)</label><input type="number" id="temp" value="350" step="5" min="200" max="1500"/></div>
+          </div>
+          <div class="r2">
+            <div class="f"><label>Time Span (min)</label><input type="number" id="tspan" value="60" step="5" min="5" max="1000"/></div>
+            <div class="f"><label>Data Points</label><input type="number" id="npts" value="20" step="5" min="5" max="100"/></div>
+          </div>
+          <div id="syn-block">
+            <div class="r3">
+              <div class="f"><label id="lbl-truek">True k (min⁻¹)</label><input type="number" id="true-k" value="0.05" step="0.005" min="0.001"/></div>
+              <div class="f"><label>Noise %</label><input type="number" id="noise" value="5" step="1" min="0" max="30"/></div>
+              <div class="f"><label>Seed</label><input type="number" id="seed" value="42" step="1" min="0"/></div>
+            </div>
+          </div>
+          <div id="cust-block" style="display:none">
+            <div class="f">
+              <label>Paste t, C<sub>A</sub> — one pair per line</label>
+              <textarea id="cust-data" placeholder="0, 1.00&#10;5, 0.78&#10;10, 0.61&#10;20, 0.37&#10;30, 0.22&#10;60, 0.05"></textarea>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT: Arrhenius + log -->
+      <div style="display:flex;flex-direction:column;gap:18px">
+        <div class="card">
+          <div class="ch"><div class="isq ia">🌡️</div><h3>Arrhenius Parameters</h3><span class="chip">Optional</span></div>
+          <div class="tb"><strong>Optional:</strong> Provide A &amp; E<sub>a</sub> to compute k = A·exp(−Ea/RT) at your temperature instead of AI estimation. Leave blank to skip.</div>
+          <div class="r2">
+            <div class="f"><label>Pre-exponential A (1/min)</label><input type="number" id="arr-A" placeholder="e.g. 1e6" step="any"/></div>
+            <div class="f"><label>E<sub>a</sub> (kJ/mol)</label><input type="number" id="arr-Ea" placeholder="e.g. 50" step="any"/></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="ch"><div class="isq it">🖥</div><h3>Optimizer Log</h3></div>
+          <div class="log" id="log">
+            <div class="li">&gt; ReaKin ready. Press Run Simulation to begin.</div>
+            <div class="li">&gt; Supports 0th, 0.5th, 1st, 1.5th and 2nd order reactions.</div>
+            <div class="li">&gt; AI optimizer: Nelder-Mead simplex — same as scipy.optimize.</div>
+          </div>
+          <div class="pw"><div class="pf" id="prog"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="wiz-foot">
+      <span class="info">Step 1 of 2 — configure and run the simulation</span>
+      <button id="run-btn" onclick="run()"><span id="ri">⚡</span><span id="rt">Run Simulation</span></button>
+    </div>
+  </div>
+
+  <!-- ══ STEP 2: Results ══ -->
+  <div class="step-panel" id="panel-1">
+
+    <!-- Row 1: KPI grid full width -->
+    <div class="card" style="margin-bottom:20px">
+      <div class="ch"><div class="isq is">📊</div><h3>Estimated Parameters</h3></div>
+      <div class="kg">
+        <div class="kpi kt">
+          <div class="kl">Rate Constant k</div>
+          <div class="kv" id="kpi-k">—</div>
+          <div class="ku" id="kpi-k-unit">min⁻¹ at T</div>
+        </div>
+        <div class="kpi">
+          <div class="kl">Reaction Order n</div>
+          <div class="kv" id="kpi-n">—</div>
+          <div class="ku">dimensionless</div>
+        </div>
+        <div class="kpi ksg">
+          <div class="kl">R² Goodness of Fit</div>
+          <div class="kv" id="kpi-r2">—</div>
+          <div class="ku">1.000 = perfect</div>
+        </div>
+        <div class="kpi kam">
+          <div class="kl">Half-life t½</div>
+          <div class="kv" id="kpi-t12">—</div>
+          <div class="ku">minutes</div>
+        </div>
+        <div class="kpi krs">
+          <div class="kl">Root Mean Square Error</div>
+          <div class="kv" id="kpi-rmse">—</div>
+          <div class="ku">RMSE (mol/L)</div>
+        </div>
+        <div class="kpi kt">
+          <div class="kl">Final Conversion X</div>
+          <div class="kv" id="kpi-xf">—</div>
+          <div class="ku">at t = t_end</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Row 2: Two charts side by side -->
+    <div class="r2g" style="margin-bottom:20px">
+      <div class="card">
+        <div class="ch"><div class="isq it">📈</div><h3>Concentration vs Time</h3></div>
+        <div class="cw"><canvas id="chart-c" height="250"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="ch"><div class="isq is">📉</div><h3>Conversion X(t) vs Time</h3></div>
+        <div class="cw"><canvas id="chart-x" height="250"></canvas></div>
+      </div>
+    </div>
+
+    <!-- Row 3: Arrhenius result (if used) -->
+    <div class="card" id="arr-result" style="display:none;margin-bottom:20px">
+      <div class="ch"><div class="isq ia">🌡️</div><h3>Arrhenius Result</h3></div>
+      <div class="r3g">
+        <div class="kpi kam"><div class="kl">E_a (kJ/mol)</div><div class="kv" id="r-Ea">—</div></div>
+        <div class="kpi"><div class="kl">A (1/min)</div><div class="kv" id="r-A">—</div></div>
+        <div class="kpi kt"><div class="kl">k(T) Calculated</div><div class="kv" id="r-kT">—</div></div>
+      </div>
+    </div>
+
+    <!-- Row 4: Conversion predictor + Data table in a 2-col grid -->
+    <div class="r2g" style="margin-bottom:20px">
+
+      <!-- Conversion predictor: compact, no wasted space -->
+      <div class="card">
+        <div class="ch"><div class="isq is">📐</div><h3>Conversion Predictor</h3></div>
+        <p style="font-size:12px;color:var(--ink3);margin-bottom:14px;line-height:1.6;font-family:var(--mono)">Predict X at any time using estimated k.</p>
+        <div class="pred-inline">
+          <div class="f"><label>Time t (min)</label><input type="number" id="pred-t" value="30" step="1" min="0"/></div>
+          <button class="bsm" onclick="predictX()">→ Calculate</button>
+          <div id="conv-out">— %</div>
+        </div>
+        <!-- Mini calculation breakdown -->
+        <div id="pred-detail" style="margin-top:14px;font-family:var(--mono);font-size:11px;color:var(--ink3);line-height:1.8;background:var(--paper2);border-radius:8px;padding:12px 14px;display:none"></div>
+      </div>
+
+      <!-- Data table -->
+      <div class="card">
+        <div class="ch"><div class="isq ia">📋</div><h3>Data Table</h3></div>
+        <div class="tw">
+          <table>
+            <thead><tr><th>t (min)</th><th>C_A,exp</th><th>C_A,fit</th><th>Residual</th><th>X (%)</th></tr></thead>
+            <tbody id="tbl"><tr><td colspan="5" style="color:var(--ink3);text-align:center;padding:20px">Run simulation to populate.</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Action bar -->
+    <div class="wiz-foot">
+      <button class="btn-back" onclick="goStep(0)">← Back to Configure</button>
+      <div style="display:flex;gap:12px;align-items:center">
+        <button id="pdf-btn" onclick="downloadPDF()">⬇ Download PDF Report</button>
+        <button class="btn-next" onclick="resetSim()" style="background:linear-gradient(135deg,var(--amber),var(--amber-lt))">↺ New Simulation</button>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /wizard -->
+
+<!-- ══ COLLAPSIBLE: HOW THE AI OPTIMIZER WORKS ══ -->
+<button class="how-toggle" id="how-btn" onclick="toggleHow()">
+  <span>How the AI Optimizer Works</span>
+  <span class="arr">▼</span>
+</button>
+<div class="how-body" id="how-body">
+  <div class="hg">
+    <div class="hc"><div class="hn">01</div><div class="ht">Generate / Import Data</div><div class="hb">Synthetic C–t profiles are produced by integrating the rate law with 4th-order Runge-Kutta (RK4). Seeded Gaussian noise mimics real experimental scatter from titration or GC measurements.</div></div>
+    <div class="hc"><div class="hn">02</div><div class="ht">Define the Objective</div><div class="hb">SSE = Σ(C<sub>exp</sub>−C<sub>model</sub>)² is minimised. For each candidate k, the ODE is re-integrated and compared against data — the core of AI-based parameter estimation.</div></div>
+    <div class="hc"><div class="hn">03</div><div class="ht">Nelder-Mead Simplex</div><div class="hb">A gradient-free optimizer (same as scipy's Nelder-Mead) iteratively reflects, expands and contracts a simplex in k-space to find minimum SSE. No derivatives needed — robust to noisy data.</div></div>
+    <div class="hc"><div class="hn">04</div><div class="ht">Arrhenius Mapping</div><div class="hb">Once k is estimated at temperature T, the Arrhenius equation k = A·exp(−Ea/RT) maps it across temperatures — critical for industrial reactor design and scale-up decisions.</div></div>
+  </div>
+</div>
+
+<!-- FOOTER — no "3rd Year ChE Project" -->
+<footer>
+  <span>ReaKin · AI Reaction Kinetics Simulator · <a href="https://github.com/" target="_blank">GitHub Pages</a></span>
+</footer>
+</div><!-- /app -->
+
+<script>
+/* ════════════════════════════════════════════════
+   REAKINSIMULATION ENGINE
+   ════════════════════════════════════════════════ */
+const R_GAS = 8.314;
+let _res = null;   // simulation result store
+
+/* ── k unit map ── */
+const K_UNITS = {'0':'mol·L⁻¹·min⁻¹','0.5':'mol⁰·⁵·L⁻⁰·⁵·min⁻¹','1':'min⁻¹','1.5':'mol⁻⁰·⁵·L⁰·⁵·min⁻¹','2':'L·mol⁻¹·min⁻¹'};
+function getKUnit(){ return K_UNITS[document.getElementById('rxn-type').value] || 'min⁻¹'; }
+function updateKUnit(){
+  var u = getKUnit();
+  document.getElementById('lbl-truek').textContent = 'True k ('+u+')';
+  if(document.getElementById('kpi-k-unit')) document.getElementById('kpi-k-unit').textContent = u+' at T';
+}
+
+/* ── Wizard ── */
+function goStep(idx){
+  document.querySelectorAll('.step-panel').forEach(function(p,i){ p.classList.toggle('active',i===idx); });
+  document.querySelectorAll('.step-btn').forEach(function(b,i){
+    b.classList.remove('active','done');
+    if(i===idx) b.classList.add('active'); else if(i<idx) b.classList.add('done');
+  });
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+
+function resetSim(){
+  _res = null;
+  document.getElementById('prog').style.width='0%';
+  clearLog();
+  goStep(0);
+}
+
+/* ── How-it-works toggle ── */
+function toggleHow(){
+  var btn = document.getElementById('how-btn');
+  var body = document.getElementById('how-body');
+  btn.classList.toggle('open');
+  body.classList.toggle('open');
+}
+
+/* ── Data mode tabs ── */
+document.querySelectorAll('#tabs .tab').forEach(function(b){
+  b.addEventListener('click',function(){
+    document.querySelectorAll('#tabs .tab').forEach(function(x){x.classList.remove('active');});
+    b.classList.add('active');
+    var m=b.dataset.mode;
+    document.getElementById('syn-block').style.display=m==='synthetic'?'':'none';
+    document.getElementById('cust-block').style.display=m==='custom'?'':'none';
+  });
+});
+
+/* ── Logging ── */
+function addLog(msg,cls){
+  cls=cls||'li';
+  var box=document.getElementById('log');
+  var d=document.createElement('div');
+  d.className=cls; d.textContent='> '+msg;
+  box.appendChild(d); box.scrollTop=box.scrollHeight;
+}
+function clearLog(){ document.getElementById('log').innerHTML=''; }
+function setProg(p){ document.getElementById('prog').style.width=p+'%'; }
+function tick(){ return new Promise(function(r){setTimeout(r,20);}); }
+function kpi(id,v){ var el=document.getElementById(id); if(el) el.textContent=v; }
+
+/* ── Seeded RNG (Mulberry32) ── */
+function rng(seed){
+  var s=seed>>>0;
+  return function(){
+    s=(s+0x6D2B79F5)>>>0;
+    var t=Math.imul(s^s>>>15,1|s);
+    t=t+Math.imul(t^t>>>7,61|t)^t;
+    return((t^t>>>14)>>>0)/4294967296;
+  };
+}
+
+/* ── RK4 ODE solver ── */
+function rk4(ca0,k,n,tEnd,steps){
+  var dt=tEnd/steps, T=[],C=[];
+  var t=0, c=ca0;
+  var f=function(v){return -k*Math.pow(Math.max(v,0),n);};
+  for(var i=0;i<=steps;i++){
+    T.push(t); C.push(c);
+    if(i===steps) break;
+    var k1=f(c),k2=f(c+.5*dt*k1),k3=f(c+.5*dt*k2),k4=f(c+dt*k3);
+    c=Math.max(c+dt/6*(k1+2*k2+2*k3+k4),0); t+=dt;
+  }
+  return{T:T,C:C};
+}
+
+/* ── Linear interpolation ── */
+function lerp(T,C,tq){
+  return tq.map(function(t){
+    var lo=0,hi=T.length-1;
+    while(hi-lo>1){var m=(lo+hi)>>1; if(T[m]<=t) lo=m; else hi=m;}
+    var f=(t-T[lo])/(T[hi]-T[lo]);
+    return C[lo]+f*(C[hi]-C[lo]);
+  });
+}
+
+/* ── Nelder-Mead 1D optimiser ── */
+function nm(fn,x0,maxIt){
+  maxIt=maxIt||600;
+  var pts=[x0*0.5,x0,x0*2].map(function(v){return{x:v,f:fn(v)};});
+  for(var i=0;i<maxIt;i++){
+    pts.sort(function(a,b){return a.f-b.f;});
+    var best=pts[0],sec=pts[1],worst=pts[2];
+    var cen=(best.x+sec.x)/2;
+    var xr=cen+(cen-worst.x), fr=fn(xr);
+    if(fr<best.f){
+      var xe=cen+2*(xr-cen),fe=fn(xe);
+      pts[2]=(fe<fr)?{x:xe,f:fe}:{x:xr,f:fr};
+    } else if(fr<sec.f){
+      pts[2]={x:xr,f:fr};
+    } else {
+      var xc=cen+0.5*(worst.x-cen),fc=fn(xc);
+      if(fc<worst.f){ pts[2]={x:xc,f:fc}; }
+      else {
+        var bx=pts[0].x;
+        pts[1]={x:bx+0.5*(pts[1].x-bx),f:fn(bx+0.5*(pts[1].x-bx))};
+        pts[2]={x:bx+0.5*(pts[2].x-bx),f:fn(bx+0.5*(pts[2].x-bx))};
+      }
+    }
+    if(Math.abs(pts[0].f-pts[2].f)<1e-12) break;
+  }
+  pts.sort(function(a,b){return a.f-b.f;}); return pts[0];
+}
+
+/* ── Stats ── */
+function r2stat(obs,pred){
+  var mu=obs.reduce(function(s,v){return s+v;},0)/obs.length;
+  var ss=obs.reduce(function(s,v){return s+(v-mu)*(v-mu);},0);
+  var se=obs.reduce(function(s,v,i){return s+(v-pred[i])*(v-pred[i]);},0);
+  return 1-se/ss;
+}
+function rmsestat(obs,pred){
+  return Math.sqrt(obs.reduce(function(s,v,i){return s+(v-pred[i])*(v-pred[i]);},0)/obs.length);
+}
+function halfLife(k,n,ca0){
+  if(n===1) return Math.log(2)/k;
+  if(n===0) return ca0/(2*k);
+  return (Math.pow(2,n-1)-1)/((n-1)*k*Math.pow(ca0,n-1));
+}
+
+/* ── MAIN RUN ── */
+async function run(){
+  var btn=document.getElementById('run-btn');
+  btn.classList.add('loading');
+  document.getElementById('rt').textContent='Optimising…';
+  document.getElementById('ri').textContent='⏳';
+  clearLog(); setProg(0); await tick();
+
+  try{
+    var n    =parseFloat(document.getElementById('rxn-type').value);
+    var ca0  =parseFloat(document.getElementById('ca0').value);
+    var T    =parseFloat(document.getElementById('temp').value);
+    var tEnd =parseFloat(document.getElementById('tspan').value);
+    var nPts =parseInt(document.getElementById('npts').value);
+    var mode =document.querySelector('#tabs .tab.active').dataset.mode;
+    var Ainp =parseFloat(document.getElementById('arr-A').value);
+    var Eainp=parseFloat(document.getElementById('arr-Ea').value);
+    var useArr=!isNaN(Ainp)&&!isNaN(Eainp);
+    var kUnit=getKUnit();
+
+    addLog('Order n='+n+' | T='+T+' K | CA0='+ca0+' mol/L | tEnd='+tEnd+' min','la');
+
+    var tD=[],cD=[];
+    if(mode==='synthetic'){
+      var trueK=parseFloat(document.getElementById('true-k').value);
+      var noise=parseFloat(document.getElementById('noise').value)/100;
+      var seed =parseInt(document.getElementById('seed').value);
+      var rand =rng(seed);
+      addLog('Synthetic data: k_true='+trueK+', noise='+Math.round(noise*100)+'%','la');
+      setProg(10); await tick();
+      var ref=rk4(ca0,trueK,n,tEnd,2000);
+      for(var i=0;i<nPts;i++) tD.push((i/(nPts-1))*tEnd);
+      lerp(ref.T,ref.C,tD).forEach(function(c){cD.push(Math.max(c*(1+(rand()-.5)*2*noise),0));});
+      addLog('Generated '+nPts+' data points.','ls');
+    } else {
+      document.getElementById('cust-data').value.trim().split('\n').forEach(function(l){
+        var p=l.split(',').map(function(s){return parseFloat(s.trim());});
+        if(p.length>=2&&!isNaN(p[0])&&!isNaN(p[1])){tD.push(p[0]);cD.push(p[1]);}
+      });
+      if(tD.length<3){addLog('Need at least 3 data points!','le');return;}
+      addLog('Loaded '+tD.length+' custom data points.','ls');
+    }
+
+    setProg(25); await tick();
+
+    var kEst,iterN=0;
+    if(useArr){
+      kEst=Ainp*Math.exp(-Eainp*1000/(R_GAS*T));
+      addLog('Arrhenius: k('+T+'K) = '+kEst.toExponential(4)+' '+kUnit,'ls');
+    } else {
+      addLog('Starting Nelder-Mead optimizer…','la');
+      var obj=function(kTry){
+        if(kTry<=0) return 1e9; iterN++;
+        var sol=rk4(ca0,kTry,n,tEnd,500);
+        var cm=lerp(sol.T,sol.C,tD);
+        return cm.reduce(function(s,v,i){return s+(v-cD[i])*(v-cD[i]);},0);
+      };
+      var res=nm(obj,0.05);
+      kEst=res.x;
+      addLog('Converged after ~'+iterN+' evaluations.','ls');
+      addLog('Estimated k = '+kEst.toFixed(6)+' '+kUnit,'la');
+    }
+
+    setProg(60); await tick();
+
+    var fitSol=rk4(ca0,kEst,n,tEnd,300);
+    var cFitD =lerp(fitSol.T,fitSol.C,tD);
+    var R2    =r2stat(cD,cFitD);
+    var RMSE  =rmsestat(cD,cFitD);
+    var Xf    =(ca0-fitSol.C[fitSol.C.length-1])/ca0;
+    var tH    =halfLife(kEst,n,ca0);
+
+    addLog('R² = '+R2.toFixed(5)+' | RMSE = '+RMSE.toFixed(5)+' mol/L');
+    addLog('Final X(t='+tEnd+') = '+(Xf*100).toFixed(2)+'%','ls');
+    addLog('Half-life t½ = '+(isFinite(tH)?tH.toFixed(2):'∞')+' min');
+    setProg(80); await tick();
+
+    kpi('kpi-k',kEst.toExponential(4));
+    kpi('kpi-k-unit',kUnit+' at T');
+    kpi('kpi-n',n.toFixed(1));
+    kpi('kpi-r2',R2.toFixed(4));
+    kpi('kpi-t12',isFinite(tH)?tH.toFixed(2):'∞');
+    kpi('kpi-rmse',RMSE.toFixed(5));
+    kpi('kpi-xf',(Xf*100).toFixed(2)+'%');
+
+    if(useArr){
+      document.getElementById('arr-result').style.display='';
+      kpi('r-Ea',Eainp.toFixed(2)); kpi('r-A',Ainp.toExponential(3)); kpi('r-kT',kEst.toExponential(4));
+    }
+
+    paintChart('chart-c',fitSol.T,fitSol.C,tD,cD,'Time (min)','Cₐ (mol/L)','#0d6e6e','#b86e10');
+    paintChart('chart-x',
+      fitSol.T,fitSol.C.map(function(c){return(ca0-c)/ca0*100;}),
+      tD,cD.map(function(c){return(ca0-c)/ca0*100;}),
+      'Time (min)','Conversion X (%)','#2d6a4f','#b83232');
+
+    var tbody=document.getElementById('tbl');
+    tbody.innerHTML='';
+    tD.forEach(function(t,i){
+      var res=cD[i]-cFitD[i];
+      var X=((ca0-cD[i])/ca0*100).toFixed(1);
+      var cls=Math.abs(res)<0.02?'tg':Math.abs(res)<0.06?'tw2':'tb2';
+      tbody.innerHTML+='<tr><td>'+t.toFixed(1)+'</td><td>'+cD[i].toFixed(4)+'</td><td>'+cFitD[i].toFixed(4)+'</td><td class="'+cls+'">'+(res>=0?'+':'')+res.toFixed(4)+'</td><td>'+X+'%</td></tr>';
+    });
+
+    _res={kEst:kEst,n:n,ca0:ca0,tEnd:tEnd,T:T,R2:R2,RMSE:RMSE,Xf:Xf,tH:tH,kUnit:kUnit,tD:tD,cD:cD,cFitD:cFitD,fitSol:fitSol,useArr:useArr,Ainp:Ainp,Eainp:Eainp,iterN:iterN};
+    setProg(100);
+    addLog('Simulation complete ✓','ls');
+    await tick(); await tick();
+    goStep(1);
+
+  }catch(e){
+    addLog('Error: '+e.message,'le'); console.error(e);
+  }finally{
+    btn.classList.remove('loading');
+    document.getElementById('rt').textContent='Run Simulation';
+    document.getElementById('ri').textContent='⚡';
+  }
+}
+
+/* ── Conversion predictor with step-by-step detail ── */
+function predictX(){
+  if(!_res){document.getElementById('conv-out').textContent='Run first';return;}
+  var tP =parseFloat(document.getElementById('pred-t').value);
+  var sol=rk4(_res.ca0,_res.kEst,_res.n,tP,500);
+  var cAT=sol.C[sol.C.length-1];
+  var X  =(_res.ca0-cAT)/_res.ca0*100;
+  document.getElementById('conv-out').textContent=X.toFixed(2)+' %';
+
+  // show step-by-step calc
+  var det=document.getElementById('pred-detail');
+  det.style.display='block';
+  det.innerHTML=
+    '— Using k = '+_res.kEst.toExponential(4)+' '+_res.kUnit+'<br>'+
+    '— Integrating dC_A/dt = −k·C_A^'+_res.n.toFixed(1)+' over t = '+tP+' min<br>'+
+    '— C_A('+tP+' min) = '+cAT.toFixed(4)+' mol/L<br>'+
+    '— X = ('+_res.ca0+' − '+cAT.toFixed(4)+') / '+_res.ca0+' = <strong style="color:var(--teal)">'+X.toFixed(2)+' %</strong>';
+}
+
+/* ── Canvas chart painter ── */
+function paintChart(canvasId,tLine,cLine,tPts,cPts,xLabel,yLabel,lineCol,dotCol){
+  var el=document.getElementById(canvasId);
+  var ctx=el.getContext('2d');
+  var dpr=window.devicePixelRatio||1;
+  var W0=el.clientWidth||580, H0=parseInt(el.getAttribute('height'))||250;
+  el.width=W0*dpr; el.height=H0*dpr; ctx.scale(dpr,dpr);
+  var W=W0,H=H0, pad={t:28,r:20,b:48,l:64};
+  var pw=W-pad.l-pad.r, ph=H-pad.t-pad.b;
+  var allX=tLine.concat(tPts), allY=cLine.concat(cPts);
+  var xMn=Math.min.apply(null,allX), xMx=Math.max.apply(null,allX)||1;
+  var yMx=Math.max.apply(null,allY)*1.12||1, yMn=0;
+  var px=function(x){return pad.l+(x-xMn)/(xMx-xMn)*pw;};
+  var py=function(y){return pad.t+ph-(y-yMn)/(yMx-yMn)*ph;};
+  ctx.fillStyle='#fff'; ctx.fillRect(0,0,W,H);
+  ctx.lineWidth=1;
+  for(var i=0;i<=5;i++){
+    var y=yMn+(yMx-yMn)*i/5;
+    ctx.strokeStyle='#ede7db'; ctx.beginPath(); ctx.moveTo(pad.l,py(y)); ctx.lineTo(W-pad.r,py(y)); ctx.stroke();
+    ctx.fillStyle='#7a7060'; ctx.font="10px 'DM Mono',monospace"; ctx.textAlign='right';
+    ctx.fillText(y.toFixed(2),pad.l-6,py(y)+4);
+  }
+  for(var j=0;j<=6;j++){
+    var x=xMn+(xMx-xMn)*j/6;
+    ctx.strokeStyle='#ede7db'; ctx.beginPath(); ctx.moveTo(px(x),pad.t); ctx.lineTo(px(x),H-pad.b); ctx.stroke();
+    ctx.fillStyle='#7a7060'; ctx.font="10px 'DM Mono',monospace"; ctx.textAlign='center';
+    ctx.fillText(x.toFixed(0),px(x),H-pad.b+16);
+  }
+  ctx.fillStyle='#3d3a32'; ctx.font="11px 'DM Mono',monospace";
+  ctx.textAlign='center'; ctx.fillText(xLabel,pad.l+pw/2,H-4);
+  ctx.save(); ctx.translate(12,pad.t+ph/2); ctx.rotate(-Math.PI/2); ctx.fillText(yLabel,0,0); ctx.restore();
+  var grad=ctx.createLinearGradient(0,pad.t,0,H-pad.b);
+  grad.addColorStop(0,lineCol+'30'); grad.addColorStop(1,lineCol+'04');
+  ctx.beginPath();
+  for(var k=0;k<tLine.length;k++) k===0?ctx.moveTo(px(tLine[k]),py(cLine[k])):ctx.lineTo(px(tLine[k]),py(cLine[k]));
+  ctx.lineTo(px(tLine[tLine.length-1]),py(yMn)); ctx.lineTo(px(tLine[0]),py(yMn));
+  ctx.closePath(); ctx.fillStyle=grad; ctx.fill();
+  ctx.beginPath();
+  for(var l=0;l<tLine.length;l++) l===0?ctx.moveTo(px(tLine[l]),py(cLine[l])):ctx.lineTo(px(tLine[l]),py(cLine[l]));
+  ctx.strokeStyle=lineCol; ctx.lineWidth=2.5; ctx.lineJoin='round'; ctx.stroke();
+  for(var s=0;s<tPts.length;s++){
+    ctx.beginPath(); ctx.arc(px(tPts[s]),py(cPts[s]),5,0,Math.PI*2);
+    ctx.fillStyle=dotCol+'cc'; ctx.fill(); ctx.strokeStyle=dotCol; ctx.lineWidth=1.5; ctx.stroke();
+  }
+  var lx=pad.l;
+  [{col:lineCol,label:'Model fit',dot:false},{col:dotCol,label:'Experimental data',dot:true}].forEach(function(it){
+    if(it.dot){ctx.beginPath();ctx.arc(lx+5,11,4.5,0,Math.PI*2);ctx.fillStyle=it.col+'cc';ctx.fill();ctx.strokeStyle=it.col;ctx.lineWidth=1.5;ctx.stroke();}
+    else{ctx.fillStyle=it.col;ctx.fillRect(lx,8,16,4);}
+    ctx.fillStyle='#3d3a32'; ctx.font="10px 'DM Mono',monospace"; ctx.textAlign='left';
+    ctx.fillText(it.label,lx+18,15); lx+=ctx.measureText(it.label).width+40;
+  });
+}
+
+/* ══════════════════════════════════════════════════
+   PDF EXPORT — step-by-step calculation report
+   Uses jsPDF (loaded from CDN)
+   ══════════════════════════════════════════════════ */
+function downloadPDF(){
+  if(!_res){alert('Please run the simulation first.'); return;}
+  if(typeof window.jspdf === 'undefined' || typeof window.jspdf.jsPDF === 'undefined'){
+    alert('PDF library failed to load. Please check your internet connection and reload the page.'); return;
+  }
+  try{ _doPDF(); } catch(e){ alert('PDF generation error: '+e.message); console.error(e); }
+}
+function _doPDF(){
+  var r=_res;
+  var doc=new window.jspdf.jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
+  var W=210, M=18, CW=W-2*M;
+  var y=M;
+
+  function hex2rgb(h){
+    h=(h||'#000000').replace('#','');
+    if(h.length===3) h=h[0]+h[0]+h[1]+h[1]+h[2]+h[2];
+    return[parseInt(h.substring(0,2),16)||0,parseInt(h.substring(2,4),16)||0,parseInt(h.substring(4,6),16)||0];
+  }
+  function setColor(hex){ var c=hex2rgb(hex); doc.setTextColor(c[0],c[1],c[2]); }
+  function setFill(hex){  var c=hex2rgb(hex); doc.setFillColor(c[0],c[1],c[2]); }
+  function setDraw(hex){  var c=hex2rgb(hex); doc.setDrawColor(c[0],c[1],c[2]); }
+
+  function checkPage(need){
+    if(y+need>285){doc.addPage(); y=M;}
+  }
+
+  function hline(col){
+    setDraw(col||'#d6cebe');
+    doc.setLineWidth(0.3);
+    doc.line(M,y,W-M,y); y+=4;
+  }
+
+  function heading1(txt){
+    checkPage(14);
+    setFill('#0d6e6e'); doc.rect(M,y,CW,8,'F');
+    doc.setFont('helvetica','bold'); doc.setFontSize(13);
+    setColor('#ffffff');
+    doc.text(txt,M+4,y+5.5); y+=12;
+    setColor('#1c1a16');
+  }
+
+  function heading2(txt){
+    checkPage(10);
+    doc.setFont('helvetica','bold'); doc.setFontSize(11);
+    setColor('#0d6e6e');
+    doc.text(txt,M,y); y+=6;
+    setColor('#1c1a16');
+  }
+
+  function body(txt,indent){
+    indent=indent||0;
+    doc.setFont('helvetica','normal'); doc.setFontSize(10);
+    setColor('#3d3a32');
+    var lines=doc.splitTextToSize(txt,CW-indent);
+    checkPage(lines.length*5+2);
+    doc.text(lines,M+indent,y); y+=lines.length*5+1;
+  }
+
+  function mono(txt,col){
+    doc.setFont('courier','normal'); doc.setFontSize(9.5);
+    setColor(col||'#0d6e6e');
+    var lines=doc.splitTextToSize(txt,CW-8);
+    checkPage(lines.length*5+2);
+    setFill('#e6f4f4');
+    doc.roundedRect(M,y-3.5,CW,lines.length*5+3,1.5,1.5,'F');
+    doc.text(lines,M+4,y); y+=lines.length*5+4;
+    setColor('#1c1a16');
+  }
+
+  function kpiRow(items){
+    // items = [{label, value, unit}]
+    var colW=CW/items.length;
+    checkPage(20);
+    items.forEach(function(item,i){
+      var x=M+i*colW;
+      setFill('#f3ede3'); setDraw('#d6cebe');
+      doc.roundedRect(x,y,colW-3,18,1.5,1.5,'FD');
+      doc.setFont('helvetica','normal'); doc.setFontSize(7.5);
+      setColor('#7a7060');
+      doc.text(item.label.toUpperCase(),x+3,y+5);
+      doc.setFont('courier','bold'); doc.setFontSize(11);
+      setColor('#0d6e6e');
+      doc.text(item.value,x+3,y+11.5);
+      doc.setFont('helvetica','normal'); doc.setFontSize(7);
+      setColor('#7a7060');
+      doc.text(item.unit,x+3,y+16);
+    });
+    y+=22;
+  }
+
+  function stepBox(num,title,lines){
+    checkPage(lines.length*5+20);
+    setFill('#faf7f2'); setDraw('#d6cebe');
+    doc.roundedRect(M,y,CW,lines.length*5+16,2,2,'FD');
+    doc.setFont('helvetica','bold'); doc.setFontSize(16);
+    setColor('#ede7db');
+    doc.text(num,M+3,y+12);
+    doc.setFont('helvetica','bold'); doc.setFontSize(10);
+    setColor('#1c1a16');
+    doc.text(title,M+14,y+7);
+    doc.setFont('courier','normal'); doc.setFontSize(9);
+    setColor('#3d3a32');
+    lines.forEach(function(l,i){ doc.text(l,M+14,y+13+i*5); });
+    y+=lines.length*5+20;
+  }
+
+  // ── Draw chart to a fresh offscreen canvas (no external fonts = no taint) ──
+  function addChartImage(dataKey, label){
+    try{
+      var r2=_res;
+      var tLine,cLine,tPts,cPts,xLbl,yLbl,lc,dc;
+      if(dataKey==='conc'){
+        tLine=r2.fitSol.T; cLine=r2.fitSol.C;
+        tPts=r2.tD; cPts=r2.cD;
+        xLbl='Time (min)'; yLbl='Ca (mol/L)';
+        lc='#0d6e6e'; dc='#b86e10';
+      } else {
+        tLine=r2.fitSol.T; cLine=r2.fitSol.C.map(function(c){return(r2.ca0-c)/r2.ca0*100;});
+        tPts=r2.tD; cPts=r2.cD.map(function(c){return(r2.ca0-c)/r2.ca0*100;});
+        xLbl='Time (min)'; yLbl='X (%)';
+        lc='#2d6a4f'; dc='#b83232';
+      }
+      // draw on offscreen canvas with ONLY system fonts — avoids CORS taint
+      var oc=document.createElement('canvas');
+      var SW=900, SH=320; oc.width=SW; oc.height=SH;
+      var c=oc.getContext('2d');
+      var pad2={t:36,r:24,b:56,l:74};
+      var pw2=SW-pad2.l-pad2.r, ph2=SH-pad2.t-pad2.b;
+      var allX2=tLine.concat(tPts), allY2=cLine.concat(cPts);
+      var xMn2=Math.min.apply(null,allX2), xMx2=Math.max.apply(null,allX2)||1;
+      var yMx2=Math.max.apply(null,allY2)*1.12||1;
+      var px2=function(x){return pad2.l+(x-xMn2)/(xMx2-xMn2)*pw2;};
+      var py2=function(y){return pad2.t+ph2-(y/yMx2)*ph2;};
+      c.fillStyle='#ffffff'; c.fillRect(0,0,SW,SH);
+      // grid
+      c.lineWidth=1; c.strokeStyle='#ede7db';
+      for(var gi=0;gi<=5;gi++){
+        var gy=yMx2*gi/5;
+        c.beginPath(); c.moveTo(pad2.l,py2(gy)); c.lineTo(SW-pad2.r,py2(gy)); c.stroke();
+        c.fillStyle='#7a7060'; c.font='13px monospace'; c.textAlign='right';
+        c.fillText(gy.toFixed(2),pad2.l-6,py2(gy)+5);
+      }
+      for(var gj=0;gj<=6;gj++){
+        var gx=xMn2+(xMx2-xMn2)*gj/6;
+        c.beginPath(); c.moveTo(px2(gx),pad2.t); c.lineTo(px2(gx),SH-pad2.b); c.stroke();
+        c.fillStyle='#7a7060'; c.font='13px monospace'; c.textAlign='center';
+        c.fillText(gx.toFixed(0),px2(gx),SH-pad2.b+18);
+      }
+      // axis labels
+      c.fillStyle='#3d3a32'; c.font='13px monospace'; c.textAlign='center';
+      c.fillText(xLbl,pad2.l+pw2/2,SH-6);
+      c.save(); c.translate(16,pad2.t+ph2/2); c.rotate(-Math.PI/2); c.fillText(yLbl,0,0); c.restore();
+      // chart title
+      c.fillStyle='#0d6e6e'; c.font='bold 13px monospace'; c.textAlign='left';
+      c.fillText(label,pad2.l,20);
+      // fill area
+      var grad2=c.createLinearGradient(0,pad2.t,0,SH-pad2.b);
+      grad2.addColorStop(0,lc+'44'); grad2.addColorStop(1,lc+'08');
+      c.beginPath();
+      for(var li=0;li<tLine.length;li++) li===0?c.moveTo(px2(tLine[li]),py2(cLine[li])):c.lineTo(px2(tLine[li]),py2(cLine[li]));
+      c.lineTo(px2(tLine[tLine.length-1]),py2(0)); c.lineTo(px2(tLine[0]),py2(0));
+      c.closePath(); c.fillStyle=grad2; c.fill();
+      // line
+      c.beginPath();
+      for(var li2=0;li2<tLine.length;li2++) li2===0?c.moveTo(px2(tLine[li2]),py2(cLine[li2])):c.lineTo(px2(tLine[li2]),py2(cLine[li2]));
+      c.strokeStyle=lc; c.lineWidth=3; c.lineJoin='round'; c.stroke();
+      // dots
+      for(var di=0;di<tPts.length;di++){
+        c.beginPath(); c.arc(px2(tPts[di]),py2(cPts[di]),7,0,Math.PI*2);
+        c.fillStyle=dc+'cc'; c.fill(); c.strokeStyle=dc; c.lineWidth=2; c.stroke();
+      }
+      // legend
+      c.fillStyle=lc; c.fillRect(pad2.l,SH-pad2.b+28,20,5);
+      c.fillStyle='#3d3a32'; c.font='12px monospace'; c.textAlign='left';
+      c.fillText('Model fit',pad2.l+24,SH-pad2.b+34);
+      c.beginPath(); c.arc(pad2.l+120,SH-pad2.b+30,6,0,Math.PI*2);
+      c.fillStyle=dc+'cc'; c.fill(); c.strokeStyle=dc; c.lineWidth=1.5; c.stroke();
+      c.fillStyle='#3d3a32'; c.fillText('Experimental data',pad2.l+130,SH-pad2.b+34);
+
+      var imgData=oc.toDataURL('image/png');
+      var ih=60;
+      checkPage(ih+8);
+      doc.addImage(imgData,'PNG',M,y,CW,ih);
+      y+=ih+8;
+    }catch(e){
+      body('[Chart rendering failed: '+e.message+']');
+    }
+  }
+
+  /* ═══════ PAGE 1: HEADER + INPUTS ═══════ */
+  // Title block
+  setFill('#0d6e6e'); doc.rect(0,0,W,32,'F');
+  doc.setFont('helvetica','bold'); doc.setFontSize(26);
+  setColor('#ffffff');
+  doc.text('ReaKin',M,20);
+  doc.setFont('helvetica','normal'); doc.setFontSize(11);
+  doc.text('AI Reaction Kinetics Simulator — Calculation Report',M+38,20);
+  doc.setFont('helvetica','normal'); doc.setFontSize(9);
+  doc.setTextColor(200,230,230);
+  doc.text('Generated: '+new Date().toLocaleString(),M,27);
+  y=40;
+
+  heading1('1. Simulation Inputs');
+  var mode=document.querySelector('#tabs .tab.active').dataset.mode;
+  var n=r.n, ca0=r.ca0, T=r.T, tEnd=r.tEnd;
+  kpiRow([
+    {label:'Reaction Order n', value:n.toFixed(1),    unit:'dimensionless'},
+    {label:'Initial Conc. CA0',value:ca0+' mol/L',    unit:'at t = 0'},
+    {label:'Temperature T',    value:T+' K',          unit:'('+((T-273.15).toFixed(1))+'°C)'},
+    {label:'Time Span',        value:tEnd+' min',     unit:'end time'}
+  ]);
+  kpiRow([
+    {label:'Data Mode',        value:mode,                                   unit:'synthetic / custom'},
+    {label:'Noise Level',      value:(mode==='synthetic'?document.getElementById('noise').value+'%':'n/a'), unit:'experimental error'},
+    {label:'Arrhenius',        value:r.useArr?'Yes':'No',                    unit:'A & Ea provided'},
+    {label:'Data Points N',    value:r.tD.length+'',                         unit:'observations'}
+  ]);
+
+  heading1('2. Governing Equations');
+  heading2('Rate Law');
+  mono('  -r_A = k * C_A^n       where n = '+n.toFixed(1));
+  body('The rate of disappearance of species A equals the rate constant k times the concentration raised to the power n (reaction order).');
+  heading2('Batch Reactor Mole Balance (ODE)');
+  mono('  dC_A / dt  =  -k * C_A^n');
+  body('This first-order ODE is integrated numerically using the 4th-order Runge-Kutta (RK4) method with 300–2000 time steps for accuracy.');
+  if(n===1){
+    heading2('Analytical Solution (1st Order)');
+    mono('  C_A(t) = C_A0 * exp(-k * t)');
+    mono('  X(t)   = 1 - exp(-k * t)');
+  } else if(n===2){
+    heading2('Analytical Solution (2nd Order)');
+    mono('  1/C_A(t) = 1/C_A0 + k * t');
+  } else if(n===0){
+    heading2('Analytical Solution (Zero Order)');
+    mono('  C_A(t) = C_A0 - k * t   (until C_A = 0)');
+  }
+  heading2('Arrhenius Equation');
+  mono('  k(T) = A * exp( -Ea / (R * T) )     R = 8.314 J/mol/K');
+
+  /* ═══════ PAGE 2: AI OPTIMISATION ═══════ */
+  heading1('3. AI Optimisation — Nelder-Mead Simplex');
+  heading2('Objective Function');
+  mono('  Minimise  SSE(k)  =  sum_i [ C_A,exp(i) - C_A,model(t_i; k) ]^2');
+  body('For each candidate k, the ODE is integrated via RK4 and the sum of squared errors between model predictions and experimental measurements is calculated. The Nelder-Mead algorithm searches for k* that minimises SSE.');
+  heading2('Algorithm Steps');
+  stepBox('R','Reflect: move worst point through centroid',['xr = centroid + alpha * (centroid - worst)','alpha = 1 (reflection coefficient)']);
+  stepBox('E','Expand: if reflected point is best, expand further',['xe = centroid + gamma * (xr - centroid)','gamma = 2 (expansion coefficient)']);
+  stepBox('C','Contract: if reflection fails, contract toward centroid',['xc = centroid + rho * (worst - centroid)','rho = 0.5 (contraction coefficient)']);
+  stepBox('S','Shrink: if all else fails, shrink toward best point',['pts[i] = best + sigma * (pts[i] - best)','sigma = 0.5 (shrink coefficient)']);
+  body('Convergence criterion: |SSE_best - SSE_worst| < 1e-12. Converged after ~'+r.iterN+' function evaluations.');
+
+  /* ═══════ PAGE 3: RESULTS ═══════ */
+  heading1('4. Optimisation Results');
+  kpiRow([
+    {label:'Rate Constant k*',  value:r.kEst.toExponential(4), unit:r.kUnit},
+    {label:'Reaction Order n',  value:r.n.toFixed(1),          unit:'dimensionless'},
+    {label:'R² Goodness of Fit',value:r.R2.toFixed(5),         unit:'1.000 = perfect'},
+  ]);
+  kpiRow([
+    {label:'RMSE',              value:r.RMSE.toFixed(5),        unit:'mol/L'},
+    {label:'Half-life t½',      value:isFinite(r.tH)?r.tH.toFixed(3):'∞', unit:'minutes'},
+    {label:'Final Conversion X',value:(r.Xf*100).toFixed(2)+'%', unit:'at t = '+tEnd+' min'},
+  ]);
+
+  if(r.useArr){
+    heading2('Arrhenius Calculation');
+    mono('  k('+T+' K) = '+r.Ainp.toExponential(3)+' * exp( -'+r.Eainp+' * 1000 / (8.314 * '+T+') )');
+    mono('          = '+r.kEst.toExponential(4)+' '+r.kUnit);
+  }
+
+  heading1('5. Step-by-Step Calculation at t = '+tEnd+' min');
+  var steps=[
+    'Given: CA0 = '+ca0+' mol/L, T = '+T+' K, n = '+n.toFixed(1),
+    'Estimated: k* = '+r.kEst.toExponential(6)+' '+r.kUnit,
+    'ODE: dC_A/dt = -'+r.kEst.toExponential(4)+' * C_A^'+n.toFixed(1),
+    'Solve by RK4 from t=0 to t='+tEnd+' min (300 steps)',
+    'C_A('+tEnd+') = '+r.fitSol.C[r.fitSol.C.length-1].toFixed(6)+' mol/L',
+    'Conversion X = ('+ca0+' - '+r.fitSol.C[r.fitSol.C.length-1].toFixed(6)+') / '+ca0,
+    '           X = '+(r.Xf*100).toFixed(4)+' %'
+  ];
+  mono(steps.join('\n'),'#1c5260');
+
+  heading2('Goodness of Fit');
+  mono('  R² = 1 - SS_res/SS_tot = '+r.R2.toFixed(6));
+  mono('  RMSE = sqrt( sum(C_exp - C_fit)^2 / N ) = '+r.RMSE.toFixed(6)+' mol/L');
+
+  /* ═══════ PAGE 4: CHARTS ═══════ */
+  checkPage(140);
+  heading1('6. Graphs');
+  addChartImage('conc','Figure 1: Concentration vs Time');
+  addChartImage('conv','Figure 2: Fractional Conversion X(t) vs Time');
+
+  /* ═══════ DATA TABLE ═══════ */
+  heading1('7. Data Table');
+  var cols=['t (min)','CA,exp (mol/L)','CA,fit (mol/L)','Residual','X (%)'];
+  var colWs=[25,45,45,35,25];
+  // header row
+  checkPage(12);
+  setFill('#0d6e6e');
+  var tx=M;
+  colWs.forEach(function(cw){doc.rect(tx,y,cw,7,'F'); tx+=cw;});
+  doc.setFont('courier','bold'); doc.setFontSize(7.5);
+  setColor('#ffffff'); tx=M;
+  cols.forEach(function(c,i){ doc.text(c,tx+1.5,y+5); tx+=colWs[i]; });
+  y+=7;
+  // data rows
+  r.tD.forEach(function(t,i){
+    checkPage(7);
+    var res=r.cD[i]-r.cFitD[i];
+    var X=((r.ca0-r.cD[i])/r.ca0*100).toFixed(1);
+    var vals=[t.toFixed(1),r.cD[i].toFixed(4),r.cFitD[i].toFixed(4),(res>=0?'+':'')+res.toFixed(4),X+'%'];
+    if(i%2===0){setFill('#f3ede3');}else{setFill('#faf7f2');}
+    tx=M; colWs.forEach(function(cw){doc.rect(tx,y,cw,6,'F'); tx+=cw;});
+    doc.setFont('courier','normal'); doc.setFontSize(7.5);
+    setColor(Math.abs(res)<0.02?'#2d6a4f':Math.abs(res)<0.06?'#b86e10':'#b83232');
+    tx=M;
+    vals.forEach(function(v,j){ doc.text(v,tx+1.5,y+4.2); tx+=colWs[j]; });
+    y+=6;
+  });
+
+  doc.save('ReaKin_Calculation_Report.pdf');
+}
+
+/* ── Init ── */
+window.addEventListener('load',function(){
+  updateKUnit();
+  ['chart-c','chart-x'].forEach(function(id){
+    var el=document.getElementById(id);
+    var ctx=el.getContext('2d');
+    var W=el.clientWidth||580, H=parseInt(el.getAttribute('height'))||250;
+    var dpr=window.devicePixelRatio||1;
+    el.width=W*dpr; el.height=H*dpr; ctx.scale(dpr,dpr);
+    ctx.fillStyle='#fff'; ctx.fillRect(0,0,W,H);
+    ctx.fillStyle='#d6cebe'; ctx.font="13px 'DM Mono',monospace";
+    ctx.textAlign='center'; ctx.fillText('Run the simulation to render this chart',W/2,H/2);
+  });
+});
+</script>
+</body>
+</html>
